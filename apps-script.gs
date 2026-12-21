@@ -80,7 +80,8 @@ function connectPage_() {
   if (connected) body = '<p>This sheet is already connected to the app.</p><p>To see the connection code again, open the Sheet and choose <b>Myrtle Creek &gt; Show connection code</b>.</p>';
   else if (!code) body = '<p>Not deployed yet. In the Sheet choose Extensions &gt; Apps Script &gt; Deploy &gt; New deployment.</p>';
   else body = '<p>Copy this code, then in the app go to <b>Backup &gt; Connect Google Sheet</b> and paste it.</p>' +
-    '<textarea id="c" readonly rows="6" style="width:100%;font-size:16px">' + code + '</textarea><p><button style="font-size:18px;padding:12px 20px" onclick="var c=document.getElementById(\'c\');c.select();navigator.clipboard?navigator.clipboard.writeText(c.value):document.execCommand(\'copy\');this.textContent=\'Copied\'">Copy</button></p>' +
+    '<textarea id="c" readonly rows="6" style="width:100%;font-size:16px;-webkit-text-security:disc">' + code + '</textarea><p><button style="font-size:18px;padding:12px 20px" onclick="var c=document.getElementById(\'c\');c.select();navigator.clipboard?navigator.clipboard.writeText(c.value):document.execCommand(\'copy\');this.textContent=\'Copied\'">Copy</button> ' +
+    '<button style="font-size:18px;padding:12px 20px" onclick="var c=document.getElementById(\'c\'),h=c.style.webkitTextSecurity===\'none\';c.style.webkitTextSecurity=h?\'disc\':\'none\';this.textContent=h?\'Show code\':\'Hide code\'">Show code</button></p>' +
     '<p style="color:#666">Keep this code private. This page hides the code once the app has connected.</p>';
   return HtmlService.createHtmlOutput('<div style="font-family:sans-serif;max-width:560px;margin:24px auto;padding:0 16px"><h2>Myrtle Creek Nursery</h2>' + body + '</div>').setTitle('Myrtle Creek Nursery');
 }

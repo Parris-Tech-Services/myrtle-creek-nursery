@@ -62,3 +62,21 @@ export const unitPriceFor = (p, gmap) => p.price ?? gmap?.[p.group]?.unit ?? 0;
 export const dealsFor = gmap => Object.fromEntries(Object.entries(gmap || {}).map(([g, v]) => [g, v.deals || []]));
 /** A basket/sale line with the price copied in, so later price edits never change it. */
 export const makeLine = (p, gmap, qty = 1) => ({ productId: p.id, qty, unitPrice: unitPriceFor(p, gmap), lineType: 'normal', note: '' });
+
+/** Market prices to save from the group form. The form only shows visible markets, so prices of hidden ones are carried over untouched. */
+export function mergeLocPrices(old = {}, edited = {}, visibleIds = []) {
+  const kept = Object.fromEntries(Object.entries(old || {}).filter(([id]) => !visibleIds.includes(id)));
+  const all = { ...kept, ...edited };
+  return Object.keys(all).length ? all : undefined;
+}
+
+/**
+ * Lines of a held order after its market changes: a line still at the old market's price moves to the new market's price.
+ * A line with any other price (typed by hand, or set before a price change) keeps it. pmap: {productId: product}.
+ */
+export function repriceLines(lines, pmap, oldGmap, newGmap) {
+  return (lines || []).map(l => {
+    const p = pmap[l.productId];
+    return p && (l.lineType || 'normal') === 'normal' && l.unitPrice === unitPriceFor(p, oldGmap) ? { ...l, unitPrice: unitPriceFor(p, newGmap) } : l;
+  });
+}

@@ -53,11 +53,11 @@ export async function validateBackup(text) {
 }
 
 /** Per table, the rows of a backup that should be written in a merge: new ones, and ones with a newer updatedAt. Older or undated rows never win. */
-export function mergePlan(doc, localByTable) {
+export function mergePlan(doc, localByTable, state = {}) {
   const plan = {};
   for (const [name, all] of Object.entries(doc.tables)) {
     const rows = name === 'settings' ? all.filter(r => !DEVICE_KEYS.includes(r.key)) : all;
-    plan[name] = mergeRecords(name, localByTable[name] || [], rows, 'merge').write;
+    plan[name] = mergeRecords(name, localByTable[name] || [], rows, 'merge', state).write;
   }
   return plan;
 }

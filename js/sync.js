@@ -80,7 +80,9 @@ export async function importBackup(file, mode, { settings = 'replace' } = {}) {
       if (mode === 'merge') {
         const local = {};
         for (const name of Object.keys(v.doc.tables)) local[name] = await db[name].toArray();
-        for (const [name, rows] of Object.entries(mergePlan(v.doc, local))) await db[name].bulkPut(rows);
+        const state = Object.fromEntries((await db.syncState.toArray()).map(r => [r.id, r]));
+        for (const [name, rows] of Object.entries(mergePlan(v.doc, local, state))) await db[name].bulkPut(rows);
+        // syncState is kept: merged-in rows are newer or new so they are re-sent anyway, and deletions still waiting for the sheet are not forgotten
       } else {
         for (const [name, rows] of Object.entries(v.doc.tables)) {
           if (name === 'settings') { if (settings === 'replace') await db.settings.bulkDelete((await db.settings.toCollection().primaryKeys()).filter(k => !DEVICE_KEYS.includes(k))); }
@@ -89,7 +91,9 @@ export async function importBackup(file, mode, { settings = 'replace' } = {}) {
         }
       }
       await db.settings.put({ key: 'seeded', value: true });   // never re-seed the example products over restored data
-      await db.syncState.clear();                                // everything is re-sent; the sheet keeps whichever copy is newer
+      // After a restore everything is re-sent and the sheet keeps whichever copy is newer. It must never be told to delete what the file lacks:
+      // with an older file those are the newest sales, and the sheet may hold the only copy.
+      if (mode !== 'merge') await db.syncState.clear();
     });
   } finally { stamping.on = true; }
   return v.counts;
