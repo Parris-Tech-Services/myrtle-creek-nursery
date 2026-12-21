@@ -2,7 +2,7 @@ import { db, catalog, paymentTotals, owed, dayCash, LOSS_REASONS } from './db.js
 import { saleLinesCsv, ordersCsv, cashCsv, daysCsv, deliverFile } from './sync.js';
 import { liability } from './orders.js';
 import { totalPersonHours, netPerHour } from './staff.js';
-import { esc, money, sum, ymd, fmtDate, lineNets, $ } from './util.js';
+import { esc, money, sum, ymd, fmtDate, lineNets, totalsByType, $ } from './util.js';
 import { overlay } from './ui.js';
 import { showReport } from './market.js';
 import { renderBest } from './bestsellers.js';
@@ -28,13 +28,12 @@ export async function render(root) {
   const hhmm = ts => new Date(ts).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
   const locAgg = {};
   for (const r of byDay) { const a = (locAgg[r.d.location] ||= { days: 0, n: 0, u: 0, t: 0 }); a.days++; a.n += r.n; a.u += r.u; a.t += r.t; }
-  const typeAgg = {}, catAgg = {}, varAgg = {};
+  const catAgg = {}, varAgg = {}, typeAgg = totalsByType(sales, pmap, tmap);
   const add = (m, k, l, net) => { const a = (m[k] ||= { u: 0, t: 0 }); a.u += l.qty; a.t += net; };
   for (const s of sales) {
     const nets = lineNets(s, pmap);
     s.lines.forEach((l, i) => {
       const p = pmap[l.productId] || {};
-      add(typeAgg, tmap[p.type]?.name || 'Other', l, nets[i]);
       add(catAgg, `${tmap[p.type]?.name || 'Other'} / ${p.category || '-'}`, l, nets[i]);
       add(varAgg, p.label || l.name || l.productId, l, nets[i]);
     });

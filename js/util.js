@@ -33,3 +33,14 @@ export function lineNets(sale, pmap) {
     return Math.round(g - sv);
   });
 }
+
+/** Sales summed by product type: units and net $ per type, plus a "Delivery fees" row so the rows add up to the sales total. */
+export function totalsByType(sales, pmap, tmap) {
+  const out = {};
+  for (const s of sales) {
+    const nets = lineNets(s, pmap);
+    s.lines.forEach((l, i) => { const a = (out[tmap[pmap[l.productId]?.type]?.name || 'Other'] ||= { u: 0, t: 0 }); a.u += l.qty; a.t += nets[i]; });
+    if (s.deliveryFee) { const a = (out['Delivery fees'] ||= { u: 0, t: 0 }); a.t += s.deliveryFee; }
+  }
+  return out;
+}

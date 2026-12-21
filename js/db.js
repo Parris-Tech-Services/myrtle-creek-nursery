@@ -106,6 +106,12 @@ export async function adjustStock(productId, delta, loc = NURSERY) {
   const id = productId + '|' + loc, r = await db.stock.get(id), raw = (r?.qty || 0) + delta;
   await db.stock.put({ id, productId, locationId: loc, qty: Math.max(0, raw), shortBy: raw < 0 ? -raw : 0 });   // never negative: clamp to 0 and flag how short it is
 }
+/** adjustStock for the +/- buttons. Returns the change really made: taking 1 off a stock of 0 changes nothing, so its undo must change nothing either. */
+export async function stepStock(productId, delta, loc = NURSERY) {
+  const have = (await db.stock.get(productId + '|' + loc))?.qty || 0;
+  await adjustStock(productId, delta, loc);
+  return Math.max(-have, delta) || 0;
+}
 export const nurseryStock = async () => Object.fromEntries((await db.stock.toArray()).filter(s => s.locationId === NURSERY).map(s => [s.productId, s.qty]));
 
 // ---- market days ---------------------------------------------------------

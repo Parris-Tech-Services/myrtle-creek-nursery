@@ -1,6 +1,6 @@
 import { db, catalog, openDay, markets } from './db.js';
 import { takePaymentDb, collectDb, uncollectDb, refundOrderDb } from './orderflow.js';
-import { dealsFor, unitPriceFor, gmapAt } from './pricing.js';
+import { dealsFor, unitPriceFor, gmapAt, repriceLines } from './pricing.js';
 import { orderTotals, paidTotal, balance, paymentStatus, filterOrders, liability } from './orders.js';
 import { flush } from './gsync.js';
 import { esc, money, uid, ymd, fmtDate, groupBy, $, $$ } from './util.js';
@@ -71,7 +71,9 @@ async function orderForm(existing) {
   if (!v?.customer) return;
   const base = existing || { id: uid(), created: Date.now(), status: 'held', payments: [], lines: [] };
   const o = { ...base, ...v, deliveryFee: v.fulfilment === 'delivery' ? v.deliveryFee : 0 };
-  const lines = await editItems(o, await catalog());
+  const full = await catalog(), scope = x => (x.fulfilment === 'market' ? x.locationId : null);
+  if (existing && scope(existing) !== scope(o)) o.lines = repriceLines(o.lines, full.pmap, gmapAt(full.gmap, scope(existing)), gmapAt(full.gmap, scope(o)));   // new market, new price
+  const lines = await editItems(o, full);
   if (!lines) return;
   const t = orderTotals(lines, dealsFor(gmapAt(cat.gmap, o.fulfilment === 'market' ? o.locationId : null)), id => cat.pmap[id]?.group, o.deliveryFee);
   Object.assign(o, { lines, items: t.items, dealSavings: t.dealSavings, savingsByGroup: t.savingsByGroup, total: t.total });

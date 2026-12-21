@@ -1,5 +1,5 @@
 import { db, catalog, getPeople, setPeople, markets } from './db.js';
-import { bestCost } from './pricing.js';
+import { bestCost, mergeLocPrices } from './pricing.js';
 import { esc, money, uid, toCents, dollars, $, $$ } from './util.js';
 import { askForm, undoToast, overlay, toast, confirmBox } from './ui.js';
 
@@ -133,7 +133,7 @@ export async function render(root) {
         const bad = Object.keys(data).find(k => k && !(data[k].unit > 0));
         if (bad) { scope = bad; draw(); return toast('Enter a price for ' + locations.find(l => l.id === bad)?.name + ', or use the standard price'); }
         const locPrices = Object.fromEntries(Object.entries(data).filter(([k]) => k).map(([k, v]) => [k, { unit: v.unit, deals: valid(v) }]));
-        o.remove(); res({ name: f.elements.name.value.trim(), unit: data[''].unit, deals: valid(data['']), locPrices: Object.keys(locPrices).length ? locPrices : undefined });
+        o.remove(); res({ name: f.elements.name.value.trim(), unit: data[''].unit, deals: valid(data['']), locPrices: mergeLocPrices(g?.locPrices, locPrices, mk.map(l => l.id)) });
       };
       draw();
     });

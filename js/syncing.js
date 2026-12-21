@@ -38,10 +38,12 @@ export function applyAcks(sent, acked) {
 export const backoffMs = failures => Math.min(15 * 60e3, 5000 * 2 ** Math.max(0, failures));
 
 /** Restore from sheet. replace: take everything. merge: take remote records that are new or newer (by updatedAt). */
-export function mergeRecords(store, local, remote, mode) {
+export function mergeRecords(store, local, remote, mode, state = {}) {
   if (mode === 'replace') return { write: remote, keptLocal: 0 };
   const have = new Map(local.map(r => [idOf(store, r), r.updatedAt || 0]));
-  const write = remote.filter(r => !have.has(idOf(store, r)) || (r.updatedAt || 0) > have.get(idOf(store, r)));
+  // A record this device synced and then deleted stays deleted, unless the other copy was edited after the one we deleted.
+  const deletedHere = r => { const s = state[store + ':' + idOf(store, r)]; return !have.has(idOf(store, r)) && s && (r.updatedAt || 0) <= (s.acked ?? -1); };
+  const write = remote.filter(r => !deletedHere(r) && (!have.has(idOf(store, r)) || (r.updatedAt || 0) > have.get(idOf(store, r))));
   return { write, keptLocal: remote.length - write.length };
 }
 

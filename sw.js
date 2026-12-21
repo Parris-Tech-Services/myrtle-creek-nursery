@@ -1,5 +1,5 @@
 // Cache-first service worker. Bump VERSION whenever any app file changes.
-const VERSION = 'mcn-v35';
+const VERSION = 'mcn-v36';
 const FILES = [
   './',
   'index.html',

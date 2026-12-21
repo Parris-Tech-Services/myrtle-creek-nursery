@@ -1,4 +1,4 @@
-import { db, catalog, adjustStock, nurseryStock, nurseryNeeds } from './db.js';
+import { db, catalog, adjustStock, stepStock, nurseryStock, nurseryNeeds } from './db.js';
 import { esc, uid, ymd, fmtDate, groupBy, clampQty } from './util.js';
 import { askForm, undoToast, guard, confirmBox } from './ui.js';
 import { reservedByProduct } from './orders.js';
@@ -32,7 +32,7 @@ export async function render(root) {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (b.id === 'loss') { await recordLoss(null); return; }
-    if (d.s) return guard('stock:' + d.s, async () => { await adjustStock(d.s, +d.d); render(root); undoToast('Stock changed', async () => { await adjustStock(d.s, -d.d); render(root); }); });
+    if (d.s) return guard('stock:' + d.s, async () => { const done = await stepStock(d.s, +d.d); render(root); if (done) undoToast('Stock changed', async () => { await adjustStock(d.s, -done); render(root); }); });
     if (d.set) {
       const v = await askForm('Set stock count', [{ name: 'q', label: pmap[d.set].label, type: 'number' }], { q: stock[d.set] || 0 });
       const delta = v && v.q != null ? clampQty(v.q) - (stock[d.set] || 0) : 0;

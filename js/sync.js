@@ -80,7 +80,9 @@ export async function importBackup(file, mode, { settings = 'replace' } = {}) {
       if (mode === 'merge') {
         const local = {};
         for (const name of Object.keys(v.doc.tables)) local[name] = await db[name].toArray();
-        for (const [name, rows] of Object.entries(mergePlan(v.doc, local))) await db[name].bulkPut(rows);
+        const state = Object.fromEntries((await db.syncState.toArray()).map(r => [r.id, r]));
+        for (const [name, rows] of Object.entries(mergePlan(v.doc, local, state))) await db[name].bulkPut(rows);
+        // syncState is kept: merged-in rows are newer or new so they are re-sent anyway, and deletions still waiting for the sheet are not forgotten
       } else {
         for (const [name, rows] of Object.entries(v.doc.tables)) {
           if (name === 'settings') { if (settings === 'replace') await db.settings.bulkDelete((await db.settings.toCollection().primaryKeys()).filter(k => !DEVICE_KEYS.includes(k))); }
@@ -89,7 +91,10 @@ export async function importBackup(file, mode, { settings = 'replace' } = {}) {
         }
       }
       await db.settings.put({ key: 'seeded', value: true });   // never re-seed the example products over restored data
-      await db.syncState.clear();                                // everything is re-sent; the sheet keeps whichever copy is newer
+      if (mode !== 'merge') {   // everything present is re-sent; the sheet keeps whichever copy is newer. Records that are gone stay marked so the sheet drops them too
+        const have = new Set(Object.entries(v.doc.tables).flatMap(([n, rows]) => rows.map(r => n + ':' + r[STORES[n]])));
+        await db.syncState.bulkDelete((await db.syncState.toCollection().primaryKeys()).filter(k => have.has(k) || k.startsWith('settings:')));
+      }
     });
   } finally { stamping.on = true; }
   return v.counts;
