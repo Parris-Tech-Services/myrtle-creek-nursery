@@ -1,5 +1,5 @@
 import { db, catalog, openDay, markets } from './db.js';
-import { takePaymentDb, collectDb, uncollectDb } from './orderflow.js';
+import { takePaymentDb, collectDb, uncollectDb, refundOrderDb } from './orderflow.js';
 import { dealsFor, unitPriceFor, gmapAt } from './pricing.js';
 import { orderTotals, paidTotal, balance, paymentStatus, filterOrders, liability } from './orders.js';
 import { flush } from './gsync.js';
@@ -155,7 +155,17 @@ export async function render(root) {
     } else if (d.x) {
       const o = await get(d.x);
       if (await confirmBox(`Cancel ${o.customer}'s order?` + (paidTotal(o) ? `\nThey have paid ${money(paidTotal(o))}; it stays listed as a refund due.` : ''), 'Cancel order', true)) { o.status = 'cancelled'; await saveOrder(o); }
-    } else if (d.rf) { const o = await get(d.rf); o.refunded = true; await saveOrder(o); }
+    } else if (d.rf) {
+      const o = await get(d.rf), cash = (o.payments || []).filter(p => p.method === 'cash').reduce((t, p) => t + p.amount, 0);
+      let fromFloat = false;
+      if (cash > 0 && await openDay()) {
+        const c = await choose(`Refund ${o.customer}`, [['float', `Paid back ${money(cash)} cash from the float`], ['other', 'Refunded another way (not from the float)']], `They paid ${money(cash)} in cash. If it came out of today's float, the cash count needs to know.`);
+        if (!c) return;
+        fromFloat = c === 'float';
+      }
+      const r = await refundOrderDb(o.id, { fromFloat }); flush();
+      if (!r.ok) toast(r.reason === 'noday' ? 'Start a market day first to record cash from the float' : 'Already marked refunded');
+    }
     render(root);
   };
 }

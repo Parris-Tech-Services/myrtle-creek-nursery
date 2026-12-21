@@ -1,4 +1,4 @@
-import { db, seedIfEmpty, repairStrayMarkers, getSetting, setSetting, openDay } from './db.js';
+import { db, openDatabase, seedIfEmpty, repairStrayMarkers, getSetting, setSetting, openDay } from './db.js';
 import { snapshotIfStale, takeSnapshot } from './sync.js';
 import { startSyncLoop, syncChip, flush, refreshPending } from './gsync.js';
 import { backupOverdue } from './syncing.js';
@@ -116,11 +116,14 @@ new MutationObserver(() => {
 (async () => {
   // Register first, so the app is cached for offline use even before the welcome sheet is dismissed.
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(watchUpdates).catch(() => {});
-  // There are no real users yet, so a database left by an older test build (a higher version than this one) is simply discarded.
-  // Once real data exists, never do this: change the schema with db.version(N + 1) and an upgrade instead (see db.js).
-  try { await db.open(); } catch (e) {
-    if (e.name !== 'VersionError') throw e;
-    await window.Dexie.delete('myrtle-creek'); location.reload(); return;
+  // The data may have been written by a NEWER build than this one (for example this page came from an old cache). Never delete it:
+  // stop here and say so. Going online and reloading fetches the newer app, which can read the data.
+  if (!(await openDatabase()).ok) {
+    document.body.innerHTML = '<main style="padding:24px;max-width:32em;margin:auto;font-family:sans-serif;font-size:18px;line-height:1.5"><h1>Please update the app</h1>' +
+      '<p>This copy of the app is older than the data on this device. Your sales and stock are safe and have not been changed.</p>' +
+      '<p>Connect to wifi or mobile data, then close the app completely and open it again from the Home Screen icon. If this message stays, ask Dan.</p></main>';
+    navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {});
+    return;
   }
   await seedIfEmpty();
   await repairStrayMarkers();

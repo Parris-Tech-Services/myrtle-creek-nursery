@@ -65,3 +65,26 @@ export async function uncollectDb(orderId) {
     return true;
   });
 }
+
+/**
+ * Marks a cancelled order refunded, once. If it was paid partly or fully in cash and the refund came out of the float, the cash is
+ * recorded as a cash out of the open market day (category 'refund': it lowers expected cash but is not an expense and not "borrowed").
+ * Card and transfer parts are only flagged, never touch the float. fromFloat with cash paid but no open day is refused (ok:false, reason 'noday').
+ * Returns {ok, cash, movement?}.
+ */
+export async function refundOrderDb(orderId, { fromFloat = false } = {}) {
+  return db.transaction('rw', db.orders, db.marketDays, db.cashMovements, async () => {
+    const o = await db.orders.get(orderId);
+    if (!o || o.refunded) return { ok: false, reason: 'done' };
+    const cash = (o.payments || []).filter(p => p.method === 'cash').reduce((t, p) => t + (p.amount || 0), 0);
+    let movement = null;
+    if (fromFloat && cash > 0) {
+      const day = await openDay();
+      if (!day) return { ok: false, reason: 'noday' };
+      movement = { id: uid(), marketDayId: day.id, type: 'cashOut', category: 'refund', method: 'cash', amount: cash, note: `Refund to ${o.customer}`, linksTo: o.id, date: day.date, ts: Date.now() };
+      await db.cashMovements.add(movement);
+    }
+    await db.orders.put({ ...o, refunded: true, ...(movement ? { refundMovementId: movement.id } : {}) });
+    return { ok: true, cash, movement };
+  });
+}

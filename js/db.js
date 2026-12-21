@@ -28,6 +28,14 @@ db.version(1).stores({
   settings: 'key',
 });
 
+/** Opens the database. If it was made by a NEWER build of the app (VersionError) the data is left untouched and {ok:false, reason:'newer'} is returned. Never deletes anything. */
+export async function openDatabase() {
+  try { await db.open(); return { ok: true }; } catch (e) {
+    if (e.name === 'VersionError') return { ok: false, reason: 'newer' };
+    throw e;
+  }
+}
+
 /** Every synced record carries updatedAt. Turned off while importing so the original timestamps are kept. */
 export const stamping = { on: true };
 for (const name of Object.keys(STORES)) {
@@ -127,7 +135,7 @@ export const dayCash = async (day, sales) => {
   const mv = await db.cashMovements.where('marketDayId').equals(day.id).toArray();
   const extra = sum(mv.filter(m => m.type === 'float'), m => m.amount), out = sum(mv.filter(m => m.type === 'cashOut'), m => m.amount);
   const repaid = sum(mv.filter(m => m.type === 'repaid' && m.method === 'cash'), m => m.amount);
-  const expenses = sum(mv.filter(m => (m.type === 'cashOut' || m.type === 'expense') && m.category && m.category !== 'borrowed'), m => m.amount);
+  const expenses = sum(mv.filter(m => (m.type === 'cashOut' || m.type === 'expense') && m.category && m.category !== 'borrowed' && m.category !== 'refund'), m => m.amount);
   return { movements: mv, expenses, expected: (day.float || 0) + extra + (await dayReceipts(day.id, sales)).cash + repaid - out };
 };
 export const lossesForDay = id => db.losses.where('marketDayId').equals(id).toArray();

@@ -73,7 +73,8 @@ export async function render(root) {
     if (b.dataset.r) return showReport(b.dataset.r);
     if (b.dataset.h) {
       const hrs = {}; for (const s of sales.filter(s => s.marketDayId === b.dataset.h)) { const h = new Date(s.timestamp).getHours(), a = (hrs[h] ||= { n: 0, u: 0, t: 0 }); a.n++; a.u += units(s); a.t += s.total; }
-      overlay(`<h3>Sales by hour</h3>${tbl(['Hour', 'Sales', 'Units', '$'], Object.entries(hrs).map(([h, a]) => [`${h}:00`, a.n, a.u, money(a.t)]))}<button class="btn ghost" onclick="this.closest('.overlay').remove()">Close</button>`);
+      const o = overlay(`<h3>Sales by hour</h3>${tbl(['Hour', 'Sales', 'Units', '$'], Object.entries(hrs).map(([h, a]) => [`${h}:00`, a.n, a.u, money(a.t)]))}<button class="btn ghost" data-x="1">Close</button>`);
+      o.onclick = ev => { if (ev.target.closest('button') || ev.target === o) o.remove(); };
       return;
     }
     if (b.id === 'ocsv') return void await deliverFile(new Blob([await ordersCsv()], { type: 'text/csv' }), `myrtle-creek-orders-${ymd()}.csv`);
