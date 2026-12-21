@@ -49,7 +49,9 @@ export async function reopenDayDb(dayId) {
   });
 }
 
-/** "Everything sold": for every product with no coming-home count, set it to what should be left (taken - sold - lost, never below 0). Returns how many were filled. */
+/** "Everything sold": for every product with no coming-home count, or only an ASSUMED one nobody has verified, set it to what should be left
+ * (taken - sold - lost, never below 0), mark it verified and put it back on nursery stock. Counts a person typed or verified are never touched.
+ * Unverified counts never changed stock, so each row is adjusted exactly once; pressing again finds nothing to do. Returns how many were filled. */
 export async function useExpectedDb(dayId) {
   return db.transaction('rw', [db.dayStock, db.stock, db.sales, db.losses], async () => {
     const sold = soldByProduct(await salesForDay(dayId)), lost = lostByProduct(await lossesForDay(dayId));
@@ -57,7 +59,7 @@ export async function useExpectedDb(dayId) {
     for (const id of [...Object.keys(sold), ...Object.keys(lost)]) rows[id] ||= { id: dayId + '|' + id, marketDayId: dayId, productId: id, taken: 0, returned: null };   // sold without being loaded
     let n = 0;
     for (const r of Object.values(rows)) {
-      if (r.returned != null) continue;
+      if (r.returned != null && !(r.returnedAssumed && !r.returnedVerified)) continue;
       const back = Math.max(0, r.taken - (sold[r.productId] || 0) - (lost[r.productId] || 0));
       await db.dayStock.put({ ...r, returned: back, returnedVerified: true, returnedAssumed: true });
       await adjustStock(r.productId, back);
