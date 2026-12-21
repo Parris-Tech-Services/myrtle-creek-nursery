@@ -23,7 +23,7 @@ test('merge does not bring back a record this device deleted after syncing it', 
   assert.deepEqual(ids, ['c'], 'b stays deleted; c was edited after we deleted it so it may return');
 });
 
-test('importing a file in merge mode keeps pending deletions, and a restore marks missing records for deletion on the sheet', async () => {
+test('importing a file in merge mode keeps pending deletions, and restoring an older file never deletes newer records from the sheet', async () => {
   dbm.stamping.on = false;
   try {
     await db.types.bulkPut([T('a', 'A', 10), T('b', 'B', 10)]);
@@ -36,14 +36,16 @@ test('importing a file in merge mode keeps pending deletions, and a restore mark
     const live = { types: await db.types.toArray() }, state = Object.fromEntries((await db.syncState.toArray()).map(r => [r.id, r]));
     assert.ok(pendingOps(live, state).some(o => o.deleted && o.id === 'b'));
 
-    // restore (replace) of the same file brings b back, as asked; a record the file lacks is queued for deletion on the sheet
-    await db.types.put(T('z', 'Z', 11));
+    // a sale made and synced after the file was saved: restoring the older file removes it here, but must not remove it from the sheet
+    const z = T('z', 'Z', 11), pendingNow = async () => pendingOps({ types: await db.types.toArray() }, Object.fromEntries((await db.syncState.toArray()).map(r => [r.id, r])));
+    await db.types.put(z);
     await db.syncState.put({ id: 'types:z', acked: 11 });
-    await db.types.delete('z');
     await sync.importBackup(file, 'restore');
-    const state2 = Object.fromEntries((await db.syncState.toArray()).map(r => [r.id, r]));
-    assert.ok(pendingOps({ types: await db.types.toArray() }, state2).some(o => o.deleted && o.id === 'z'));
-    assert.ok(pendingOps({ types: await db.types.toArray() }, state2).some(o => !o.deleted && o.id === 'b'), 'restored rows are re-sent');
+    assert.deepEqual((await db.types.toArray()).map(t => t.id), ['a', 'b']);
+    assert.ok(!(await pendingNow()).some(o => o.deleted), 'nothing is deleted from the sheet');
+    assert.ok((await pendingNow()).some(o => o.id === 'b'), 'restored rows are re-sent');
+    const state3 = Object.fromEntries((await db.syncState.toArray()).map(r => [r.id, r]));
+    assert.deepEqual(mergeRecords('types', await db.types.toArray(), [z], 'merge', state3).write, [z], 'merging from the sheet gets the newer record back');
   } finally { dbm.stamping.on = true; }
 });
 

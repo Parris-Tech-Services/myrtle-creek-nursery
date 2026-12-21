@@ -91,10 +91,9 @@ export async function importBackup(file, mode, { settings = 'replace' } = {}) {
         }
       }
       await db.settings.put({ key: 'seeded', value: true });   // never re-seed the example products over restored data
-      if (mode !== 'merge') {   // everything present is re-sent; the sheet keeps whichever copy is newer. Records that are gone stay marked so the sheet drops them too
-        const have = new Set(Object.entries(v.doc.tables).flatMap(([n, rows]) => rows.map(r => n + ':' + r[STORES[n]])));
-        await db.syncState.bulkDelete((await db.syncState.toCollection().primaryKeys()).filter(k => have.has(k) || k.startsWith('settings:')));
-      }
+      // After a restore everything is re-sent and the sheet keeps whichever copy is newer. It must never be told to delete what the file lacks:
+      // with an older file those are the newest sales, and the sheet may hold the only copy.
+      if (mode !== 'merge') await db.syncState.clear();
     });
   } finally { stamping.on = true; }
   return v.counts;
